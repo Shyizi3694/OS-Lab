@@ -32,9 +32,15 @@ struct sbiret sbi_ecall(uint64_t eid, uint64_t fid,
 }
 
 struct sbiret sbi_debug_console_write_byte(uint8_t byte) {
-    #error Unimplemented
+    // #error Unimplemented
+    const uint64_t eid = 	0x4442434e;
+    const uint64_t fid = 2;
+    return sbi_ecall(eid, fid, byte, 0, 0, 0, 0, 0);
 }
 
 struct sbiret sbi_system_reset(uint32_t reset_type, uint32_t reset_reason) {
-    #error Unimplemented
+    // #error Unimplemented
+    const uint64_t eid = 0x53525354;
+    const uint64_t fid = 0;
+    return sbi_ecall(eid, fid, reset_type, reset_reason, 0, 0, 0, 0);
 }
