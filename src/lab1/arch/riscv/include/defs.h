@@ -6,7 +6,7 @@
 #define csr_read(csr)                   \
   ({                                    \
     uint64_t __v;                       \
-    _Static_assert(0, "Unimplemented"); \
+    asm volatile("csrr " #csr ", %0" : "r"(__v) : : "memory"); \
     __v;                                \
   })
 
