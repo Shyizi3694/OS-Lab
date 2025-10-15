@@ -18,7 +18,13 @@ _start:
     csrs sie, t0
 
     # first time interrupt
-    #error Unimplemented
+    rdtime t0
+    li t1, 1000000
+    add t0, t0, t1
+    mv a0, t0
+    li a6, 0x0
+    li a7, 0x54494d45
+    ecall
 
     # set sstatus
     li t0, (1<<1)
