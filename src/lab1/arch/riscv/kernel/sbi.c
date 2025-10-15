@@ -44,3 +44,10 @@ struct sbiret sbi_system_reset(uint32_t reset_type, uint32_t reset_reason) {
     const uint64_t fid = 0;
     return sbi_ecall(eid, fid, reset_type, reset_reason, 0, 0, 0, 0);
 }
+
+struct sbiret sbi_set_timer(uint64_t stime_value)
+{
+    const uint64_t eid = 0x54494d45;
+    const uint64_t fid = 0;
+    return sbi_ecall(eid, fid, stime_value, 0, 0, 0, 0, 0);
+}
