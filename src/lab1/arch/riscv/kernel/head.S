@@ -8,6 +8,22 @@ _start:
     # ------------------
 
     la sp, boot_stack_top
+
+    # set stvec
+    la t0, _traps
+    csrw stvec, t0
+
+    # set sie
+    li t0, (1<<5)
+    csrs sie, t0
+
+    # first time interrupt
+    #error Unimplemented
+
+    # set sstatus
+    li t0, (1<<1)
+    csrs sstatus, t0
+
     j start_kernel
 
     .section .bss.stack
