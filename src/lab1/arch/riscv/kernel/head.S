@@ -1,5 +1,5 @@
     .extern start_kernel
-    .section .text.entry
+    .section .text.init # added following lab1 instruction
     .globl _start
 _start:
 
