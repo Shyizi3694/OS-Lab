@@ -3,7 +3,7 @@
 extern void test();
 
 int start_kernel() {
-    printk("2024");
+    printk("2025");
     printk(" ZJU Operating System\n");
 
     test();
