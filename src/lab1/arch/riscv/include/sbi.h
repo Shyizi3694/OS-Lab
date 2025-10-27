@@ -13,6 +13,9 @@ struct sbiret sbi_ecall(uint64_t eid, uint64_t fid,
                         uint64_t arg3, uint64_t arg4, uint64_t arg5);
 
 struct sbiret sbi_set_timer(uint64_t stime_value);
+// struct sbiret sbi_debug_console_write();
+// struct sbiret sbi_debug_console_read();
+
 struct sbiret sbi_debug_console_write_byte(uint8_t byte);
 
 #define SBI_SRST_RESET_TYPE_SHUTDOWN 0

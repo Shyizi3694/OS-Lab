@@ -6,5 +6,6 @@
 
 int main() {
     printf("Hello, OS!\n");
+    getchar();
     return 0;
 }
