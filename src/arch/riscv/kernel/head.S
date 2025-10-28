@@ -1,5 +1,6 @@
 .extern start_kernel
     .extern mm_init
+    .extern task_init
     .section .text.init # added following lab1 instruction
     .globl _start
 _start:
@@ -32,6 +33,7 @@ _start:
     csrs sstatus, t0
 
     call mm_init
+    call task_init
 
     j start_kernel
 

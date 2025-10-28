@@ -1,4 +1,5 @@
     .extern trap_handler
+    .extern __dummy
     .section .text.entry
     .align 2
 
@@ -74,6 +75,7 @@
     .endm
 
     .globl _traps
+    .globl __dummy
 
 _traps:
 
@@ -99,3 +101,5 @@ _traps:
     ld sp, 2*8(sp)
 
     sret
+
+__dummy:
