@@ -1,5 +1,5 @@
     .extern trap_handler
-    .extern __dummy
+    .extern dummy
     .section .text.entry
     .align 2
 
@@ -103,3 +103,6 @@ _traps:
     sret
 
 __dummy:
+    la t0, dummy
+    csrw sepc, t0
+    sret
