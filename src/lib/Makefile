@@ -1,7 +1,5 @@
 #$(error Unimplemented)
 
-#TODO : Implement the Makefile
-
 C_SRC       = $(sort $(wildcard *.c))
 OBJ		    = $(patsubst %.c,%.o,$(C_SRC))
 
