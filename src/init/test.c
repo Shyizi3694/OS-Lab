@@ -1,6 +1,7 @@
 #include "printk.h"
+#include "sbi.h"
 
-void test() {
+void test1() {
     int i = 0;
     while (1) {
         if ((++i) % 100000000 == 0) {
@@ -8,4 +9,9 @@ void test() {
             i = 0;
         }
     }
+}
+
+void test() {
+    sbi_system_reset(SBI_SRST_RESET_TYPE_SHUTDOWN, SBI_SRST_RESET_REASON_NONE);
+    __builtin_unreachable();
 }
