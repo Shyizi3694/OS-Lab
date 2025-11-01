@@ -7,7 +7,7 @@
 #include "../include/sbi.h"
 
 // QEMU 中时钟的频率是 10MHz，也就是 1 秒钟相当于 10000000 个时钟周期
-uint64_t TIMECLOCK = 10000000;
+uint64_t TIMECLOCK = 100000;
 
 uint64_t get_cycles() {
     // 编写内联汇编，使用 rdtime 获取 time 寄存器中（也就是 mtime 寄存器）的值并返回
