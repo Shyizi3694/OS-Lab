@@ -76,6 +76,7 @@
 
     .globl _traps
     .globl __dummy
+    .globl __switch_to
 
 _traps:
 
@@ -106,3 +107,36 @@ __dummy:
     la t0, dummy
     csrw sepc, t0
     sret
+
+__switch_to:
+
+    sd ra, 32(a0)       # save ra to prev->thread.ra
+    sd sp, 40(a0)       # save sp to prev->thread.sp
+    sd s0, 48(a0)       # save s0 to prev->thread.s[0]
+    sd s1, 56(a0)       # save s1 to prev->thread.s[1]
+    sd s2, 64(a0)       # save s2 to prev->thread.s[2]
+    sd s3, 72(a0)       # save s3 to prev->thread.s[3]
+    sd s4, 80(a0)       # save s4 to prev->thread.s[4]
+    sd s5, 88(a0)       # save s5 to prev->thread.s[5]
+    sd s6, 96(a0)       # save s6 to prev->thread.s[6]
+    sd s7, 104(a0)      # save s7 to prev->thread.s[7]
+    sd s8, 112(a0)      # save s8 to prev->thread.s[8]
+    sd s9, 120(a0)      # save s9 to prev->thread.s[9]
+    sd s10, 128(a0)     # save s10 to prev->thread.s[10]
+    sd s11, 136(a0)     # save s11 to prev->thread.s[11]
+
+    ld ra, 32(a1)       # load ra to next->thread.ra
+    ld sp, 40(a1)       # load sp to next->thread.sp
+    ld s0, 48(a1)       # load s0 to next->thread.s[0]
+    ld s1, 56(a1)       # load s1 to next->thread.s[1]
+    ld s2, 64(a1)       # load s2 to next->thread.s[2]
+    ld s3, 72(a1)       # load s3 to next->thread.s[3]
+    ld s4, 80(a1)       # load s4 to next->thread.s[4]
+    ld s5, 88(a1)       # load s5 to next->thread.s[5]
+    ld s6, 96(a1)       # load s6 to next->thread.s[6]
+    ld s7, 104(a1)      # load s7 to next->thread.s[7]
+    ld s8, 112(a1)      # load s8 to next->thread.s[8]
+    ld s9, 120(a1)      # load s9 to next->thread.s[9]
+    ld s10, 128(a1)     # load s10 to next->thread.s[10]
+    ld s11, 136(a1)     # load s11 to next->thread.s[11]
+    ret
