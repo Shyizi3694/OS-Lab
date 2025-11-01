@@ -4,6 +4,7 @@
 #include "stdint.h"
 #include "printk.h"
 #include "clock.h"
+#include "proc.h"
 
 void trap_handler(uint64_t scause, uint64_t sepc) {
     // 通过 `scause` 判断 trap 类型
@@ -19,8 +20,9 @@ void trap_handler(uint64_t scause, uint64_t sepc) {
     {
         if (exception_code == 5)// timer interrupt
         {
-            printk("[S] Supervisor Mode Timer Interrupt\n");
+            //printk("[S] Supervisor Mode Timer Interrupt\n");
             clock_set_next_event();
+            do_timer();
         }
         else // other interrupt
         {
