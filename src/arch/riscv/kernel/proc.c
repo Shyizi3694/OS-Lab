@@ -5,13 +5,14 @@
 #include "printk.h"
 
 extern void __dummy();
+extern void __switch_to(struct task_struct *prev, struct task_struct *next);
 
 struct task_struct *idle;           // idle process
 struct task_struct *current;        // 指向当前运行线程的 task_struct
 struct task_struct *task[NR_TASKS]; // 线程数组，所有的线程都保存在此
 
 void task_init() {
-    srand(2025);
+    srand(2024);
 
     // 1. 调用 kalloc() 为 idle 分配一个物理页
     // 2. 设置 state 为 TASK_RUNNING;
@@ -25,8 +26,8 @@ void task_init() {
     idle->counter = 0;
     idle->priority = 0;
     idle->pid = 0;
-    current = idle;
     task[0] = idle;
+    current = idle;
 
     // 1. 参考 idle 的设置，为 task[1] ~ task[NR_TASKS - 1] 进行初始化
     // 2. 其中每个线程的 state 为 TASK_RUNNING, 此外，counter 和 priority 进行如下赋值：
@@ -89,4 +90,54 @@ void dummy() {
             #endif
         }
     }
+}
+
+void switch_to(struct task_struct *next) {
+    // YOUR CODE HERE
+    if (current != next) {
+        struct task_struct *prev = current;
+        current = next;
+        __switch_to(prev, next);
+    }
+}
+
+void do_timer() {
+    // 1. 如果当前线程是 idle 线程或当前线程时间片耗尽则直接进行调度
+    // 2. 否则对当前线程的运行剩余时间减 1，若剩余时间仍然大于 0 则直接返回，否则进行调度
+
+    // YOUR CODE HERE
+    if (current == idle || current->counter == 0) {
+        schedule();
+    } else {
+        current->counter--;
+        if (current->counter == 0) {
+            schedule();
+        }
+    }
+}
+
+
+void schedule() {
+    // YOUR CODE HERE
+    int max_counter = -1;
+	int next_task_index = 0;
+    for (int i = 1; i < NR_TASKS; ++i) {
+        int counter_value = task[i]->counter;
+        if (counter_value > max_counter) {
+            max_counter = counter_value;
+			next_task_index = i;
+        }
+    }
+    if (max_counter == 0) {
+		printk("\n");
+        for (int i = 1; i < NR_TASKS; ++i) {
+            task[i]->counter = task[i]->priority;
+            printk("SET [PID = %d PRIORITY = %d COUNTER = %d]\n", task[i]->pid, task[i]->priority, task[i]->counter);
+        }
+		schedule();
+    } else {
+        printk("\nswitch to [PID = %d PRIORITY = %d COUNTER = %d]\n", task[next_task_index]->pid, task[next_task_index]->priority, task[next_task_index]->counter);
+		switch_to(task[next_task_index]);
+	}
+
 }
