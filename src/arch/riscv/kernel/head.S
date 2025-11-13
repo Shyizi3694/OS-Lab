@@ -21,6 +21,7 @@ _start:
 
     call mm_init
     call task_init
+    call setup_vm_final
 
     # set sie
     li t0, (1<<5)
