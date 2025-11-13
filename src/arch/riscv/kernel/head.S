@@ -1,3 +1,4 @@
+#include "defs.h"
 .extern start_kernel
     .extern mm_init
     .extern task_init
@@ -11,12 +12,15 @@ _start:
 
     la sp, boot_stack_top
 
-    call mm_init
-    call task_init
-
     # set stvec
     la t0, _traps
     csrw stvec, t0
+
+    call setup_vm
+    call relocate
+
+    call mm_init
+    call task_init
 
     # set sie
     li t0, (1<<5)
@@ -38,6 +42,38 @@ _start:
 
 
     j start_kernel
+
+relocate:
+    # set ra = ra + PA2VA_OFFSET
+    # set sp = sp + PA2VA_OFFSET (If you have set the sp before)
+
+    ######################
+    #   YOUR CODE HERE   #
+    ######################
+
+    li t0, PA2VA_OFFSET
+    add ra, ra, t0
+    add sp, sp, t0
+
+    # need a fence to ensure the new translations are in use
+    sfence.vma zero, zero
+
+    # set satp with early_pgtbl
+
+    ######################
+    #   YOUR CODE HERE   #
+    ######################
+
+    la t0, early_pgtbl
+    srli t0, t0, 12    # get PPN
+
+    li t1, 8          # MODE = 8 (SV39)
+    slli t1, t1, 60
+    or t0, t0, t1
+
+    csrw satp, t0
+
+    ret
 
     .section .bss.stack
     .globl boot_stack
