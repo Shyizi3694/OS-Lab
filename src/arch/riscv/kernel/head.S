@@ -15,13 +15,13 @@ _start:
     call setup_vm
     call relocate
 
-    # set stvec
-    la t0, _traps
-    csrw stvec, t0
-
     call mm_init
     call task_init
     call setup_vm_final
+
+    # set stvec
+    la t0, _traps
+    csrw stvec, t0
 
     # set sie
     li t0, (1<<5)
