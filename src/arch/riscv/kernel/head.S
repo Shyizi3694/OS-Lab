@@ -12,12 +12,12 @@ _start:
 
     la sp, boot_stack_top
 
+    call setup_vm
+    call relocate
+
     # set stvec
     la t0, _traps
     csrw stvec, t0
-
-    call setup_vm
-    call relocate
 
     call mm_init
     call task_init
