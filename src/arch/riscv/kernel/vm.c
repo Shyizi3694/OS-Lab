@@ -52,10 +52,8 @@ void setup_vm_final() {
                    (uint64_t)_erodata - (uint64_t)_srodata, 0b0011);
 
     // mapping other memory -|W|R|V
-    create_mapping(swapper_pg_dir, (uint64_t)_sdata, (uint64_t)_sdata-PA2VA_OFFSET,
-                   (uint64_t)_edata - (uint64_t)_sdata, 0b0111);
-	create_mapping(swapper_pg_dir, (uint64_t)_sbss, (uint64_t)_sbss-PA2VA_OFFSET,
-                   (uint64_t)_ebss - (uint64_t)_sbss, 0b0111);
+    create_mapping(swapper_pg_dir, (uint64_t)_erodata, (uint64_t)_erodata - PA2VA_OFFSET,
+                   (uint64_t)PHY_END - (uint64_t)_erodata + (uint64_t)PA2VA_OFFSET, 0b0111);
 
     // set satp with swapper_pg_dir
 	uint64_t pgtbl_pa = (uint64_t)swapper_pg_dir - PA2VA_OFFSET;
