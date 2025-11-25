@@ -2,6 +2,7 @@
 #include "string.h"
 #include "stdint.h"
 #include "mm.h"
+#include "printk.h"
 
 /* early_pgtbl: 用于 setup_vm 进行 1GiB 的映射 */
 uint64_t early_pgtbl[512] __attribute__((__aligned__(0x1000)));
@@ -38,6 +39,8 @@ extern char _edata[];
 extern char _sbss[];
 extern char _ebss[];
 
+void check_mapping(uint64_t *pgtbl, uint64_t va, uint64_t pa, uint64_t perm);
+
 void setup_vm_final() {
     memset(swapper_pg_dir, 0x0, PGSIZE);
 
@@ -63,6 +66,13 @@ void setup_vm_final() {
 
     // flush TLB
     asm volatile("sfence.vma zero, zero");
+
+    // check mapping
+    printk("checking mapping for .text section...\n");
+    check_mapping(swapper_pg_dir, (uint64_t)_stext, (uint64_t)_stext - PA2VA_OFFSET, 0b1011);
+    printk("checking mapping for .rodata section...\n");
+    check_mapping(swapper_pg_dir, (uint64_t)_srodata, (uint64_t)_srodata - PA2VA_OFFSET, 0b0011);
+
     return;
 }
 
@@ -95,6 +105,7 @@ void create_mapping(uint64_t *pgtbl, uint64_t va, uint64_t pa, uint64_t sz, uint
             uint64_t *pte = &current_pgtbl[vpn[level]];
             if (!(*pte & 0x1)) { // V bit is 0, invalid PTE
                 uint64_t *new_page = kalloc();
+                if (new_page == NULL) return;
                 memset(new_page, 0, PGSIZE);
                 *pte = ((((uint64_t)new_page - PA2VA_OFFSET) >> 12) << 10) | 0x1; // Set V bit
             }
@@ -105,4 +116,58 @@ void create_mapping(uint64_t *pgtbl, uint64_t va, uint64_t pa, uint64_t sz, uint
         *leaf_pte = ((pa_current >> 12) << 10) | perm;
     }
 
+}
+
+
+void check_mapping(uint64_t *pgtbl, uint64_t va, uint64_t pa, uint64_t perm) {
+    uint64_t vpn[] = {
+        (va >> 12) & 0x1FF,
+        (va >> 21) & 0x1FF,
+        (va >> 30) & 0x1FF
+    };
+    uint64_t *current_pgtbl = pgtbl;
+    printk("  va: 0x%lx, pa: 0x%lx, perm: 0x%x\n", va, pa, perm);
+    printk("  L2[0x%lx] -> ", vpn[2]);
+
+    uint64_t *pte2 = &current_pgtbl[vpn[2]];
+    if (!(*pte2 & 0x1)) {
+        printk("L2 PTE invalid!\n");
+        return;
+    }
+    current_pgtbl = (uint64_t*)(((*pte2 >> 10) << 12) + PA2VA_OFFSET);
+    printk("L1 PGTBL @ 0x%lx\n", (uint64_t)current_pgtbl - PA2VA_OFFSET);
+    printk("  L1[0x%lx] -> ", vpn[1]);
+
+    uint64_t *pte1 = &current_pgtbl[vpn[1]];
+    if (!(*pte1 & 0x1)) {
+        printk("L1 PTE invalid!\n");
+        return;
+    }
+    current_pgtbl = (uint64_t*)(((*pte1 >> 10) << 12) + PA2VA_OFFSET);
+    printk("L0 PGTBL @ 0x%lx\n", (uint64_t)current_pgtbl - PA2VA_OFFSET);
+    printk("  L0[0x%lx] -> ", vpn[0]);
+
+    uint64_t *leaf_pte = &current_pgtbl[vpn[0]];
+    uint64_t pte_val = *leaf_pte;
+    printk("Leaf PTE: 0x%lx\n", pte_val);
+
+    if (!(pte_val & 0x1)) {
+        printk("  [FAIL] V bit is 0.\n");
+        return;
+    }
+
+    uint64_t pte_pa = (pte_val >> 10) << 12;
+    uint64_t pte_perm = pte_val & 0xFF;
+
+    if (pte_pa == (pa & ~(PGSIZE - 1))) {
+        printk("  [OK] PA match: 0x%lx\n", pte_pa);
+    } else {
+        printk("  [FAIL] PA mismatch: expected 0x%lx, got 0x%lx\n", pa & ~(PGSIZE - 1), pte_pa);
+    }
+
+    if ((pte_perm & perm) == perm) {
+        printk("  [OK] Permission match: 0x%x\n", pte_perm);
+    } else {
+        printk("  [FAIL] Permission mismatch: expected 0x%lx, got 0x%lx\n", perm, pte_perm);
+    }
 }
