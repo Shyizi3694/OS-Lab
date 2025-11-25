@@ -16,10 +16,11 @@ _start:
     call relocate
 
     call mm_init
-    call task_init
     call setup_vm_final
+    call task_init
 
     # set stvec
+
     la t0, _traps
     csrw stvec, t0
 
