@@ -37,4 +37,7 @@ asm volatile("csrw " #csr ", %0" : : "r"(__v) : "memory"); \
 
 #define PA2VA_OFFSET (VM_START - PHY_START)
 
+#define USER_START (0x0000000000000000) // user space start virtual address
+#define USER_END (0x0000004000000000) // user space end virtual address
+
 #endif // __DEFS_H__
