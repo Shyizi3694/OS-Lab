@@ -3,9 +3,13 @@
 #include "proc.h"
 #include "stdlib.h"
 #include "printk.h"
+#include "string.h"
+#include "vm.h"
 
 extern void __dummy();
 extern void __switch_to(struct task_struct *prev, struct task_struct *next);
+extern char _sramdisk[];
+extern char _eramdisk[];
 
 struct task_struct *idle;           // idle process
 struct task_struct *current;        // 指向当前运行线程的 task_struct
@@ -47,6 +51,23 @@ void task_init() {
 
         task[i]->thread.ra = (uint64_t)&__dummy;
         task[i]->thread.sp = (uint64_t)task[i] + PGSIZE;
+        task[i]->thread.sepc = USER_START;
+        task[i]->thread.sstatus = 1 << 18;
+        task[i]->thread.sscratch = USER_END;
+
+        // setup page table for each task
+        task[i]->pgd = (uint64_t *)alloc_page();
+        memcpy(task[i]->pgd, swapper_pg_dir, PGSIZE);
+
+        // map ramdisk
+        uint64_t uapp_size = (uint64_t)(_eramdisk - _sramdisk);
+        uint64_t* task_i_uapp = (uint64_t *)alloc_pages(uapp_size / PGSIZE + 1);
+        memcpy(task_i_uapp, _sramdisk, uapp_size);
+        create_mapping(task[i]->pgd, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, uapp_size, 0x1f);
+
+        // map user stack
+        uint64_t* task_i_ustack = (uint64_t *)alloc_page();
+        create_mapping(task[i]->pgd, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, PGSIZE, 0x1f);
     }
 
     printk("...task_init done!\n");
