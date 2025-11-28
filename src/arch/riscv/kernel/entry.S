@@ -105,8 +105,7 @@ _traps:
     sret
 
 __dummy:
-    la t0, dummy
-    csrw sepc, t0
+    csrrw sp, sscratch, sp
     sret
 
 __switch_to:
