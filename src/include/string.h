@@ -4,5 +4,5 @@
 #include "stdint.h"
 
 void *memset(void *, int, uint64_t);
-
+void *memcpy(void *dest, const void *src, uint64_t n);
 #endif
