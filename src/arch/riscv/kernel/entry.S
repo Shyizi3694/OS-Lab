@@ -1,6 +1,7 @@
     #include "defs.h"
     .extern trap_handler
     .extern dummy
+    .extern pt_regs
     .section .text.entry
     .align 2
 
@@ -38,6 +39,14 @@
         sd t4, 29*8(sp)     # x29
         sd t5, 30*8(sp)     # x30
         sd t6, 31*8(sp)     # x31
+        csrr t0, sepc
+        sd t0, 32*8(sp)     # save sepc
+        csrr t0, sstatus
+        sd t0, 33*8(sp)     # save sstatus
+        csrr t0, scause
+        sd t0, 34*8(sp)     # save scause
+        csrr t0, stval
+        sd t0, 35*8(sp)     # save stval
     .endm
 
     .macro REGS_LOAD
@@ -73,6 +82,14 @@
         ld t4, 29*8(sp)     # x29
         ld t5, 30*8(sp)     # x30
         ld t6, 31*8(sp)     # x31
+        ld t0, 32*8(sp)
+        csrw sepc, t0       # restore sepc
+        ld t0, 33*8(sp)
+        csrw sstatus, t0    # restore sstatus
+        ld t0, 34*8(sp)
+        csrw scause, t0     # restore scause
+        ld t0, 35*8(sp)
+        csrw stval, t0      # restore stval
     .endm
 
     .globl _traps
@@ -80,29 +97,46 @@
     .globl __switch_to
 
 _traps:
+    csrrw sp, sscratch, sp
+    bnez sp, _trap_from_user
 
-    # save registers and sepc
-    addi sp, sp, -34*8
+_traps_from_kernel:
+    csrrw sp, sscratch, sp
+    add sp, sp, -36*8
     REGS_SAVE
-    csrr t0, sepc
-    sd t0, 32*8(sp)
-    addi t1, sp, 34*8
-    sd t1, 2*8(sp)
+    addi t0, sp, 36*8
+    sd t0, 2*8(sp)
 
-    # read params for trap_handler
-    mv a1, t0          # a1 = sepc
     csrr a0, scause
-
-    # call trap_handler
+    csrr a1, sepc
+    mv a2, sp          # a2 = pointer to pt_regs
     call trap_handler
 
-    # restore registers
-    ld t0, 32*8(sp)
-    csrw sepc, t0
     REGS_LOAD
     ld sp, 2*8(sp)
 
     sret
+
+_trap_from_user:
+    add sp, sp, -36*8
+    REGS_SAVE
+    csrr t0, sscratch
+    sd t0, 2*8(sp)
+    addi t0, sp, 36*8
+
+    csrr a0, scause
+    csrr a1, sepc
+    mv a2, sp          # a2 = pointer to pt_regs
+    call trap_handler
+
+    ld t0, 2*8(sp)
+    csrw sscratch, t0
+    REGS_LOAD
+    addi sp, sp, 36*8
+    csrrw sp, sscratch, sp # 交换回用户栈
+
+    sret
+
 
 __dummy:
     csrrw sp, sscratch, sp

@@ -6,6 +6,14 @@
 #include "clock.h"
 #include "proc.h"
 
+struct pt_regs {
+    uint64_t x[32]; // 0-255 bytes
+    uint64_t sepc; // 256-263 bytes
+    uint64_t sstatus; // 264-271 bytes
+    uint64_t scause; // 272-279 bytes
+    uint64_t stval; // 280-287 bytes
+};
+
 void trap_handler(uint64_t scause, uint64_t sepc) {
     // 通过 `scause` 判断 trap 类型
     // 如果是 interrupt 判断是否是 timer interrupt
