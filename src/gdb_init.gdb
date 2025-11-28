@@ -3,7 +3,8 @@ b __dummy
 c
 si
 si
-si
+si # 停在 sret
+
 # 1. 定义偏移量 (用于在 GDB 中访问物理内存)
 set $offset = 0xffffffdf80000000
 
@@ -20,3 +21,13 @@ set $l1_pa = $l1_ppn << 12
 
 p/x $l1_ppn
 p/x $l1_pa
+
+x/gx $l1_pa + $offset
+
+set $l1_pte = 0xfe0101130380006f
+
+set $l0_ppn = ($l1_pte >> 10) & 0xfffffffffff
+set $l0_pa = $l0_ppn << 12
+
+p/x $l0_ppn
+p/x $l0_pa
