@@ -1,3 +1,4 @@
+    #include "defs.h"
     .extern trap_handler
     .extern dummy
     .section .text.entry
@@ -124,6 +125,12 @@ __switch_to:
     sd s9, 120(a0)      # save s9 to prev->thread.s[9]
     sd s10, 128(a0)     # save s10 to prev->thread.s[10]
     sd s11, 136(a0)     # save s11 to prev->thread.s[11]
+    csrr t0, sepc
+    sd t0, 144(a0)    # save sepc to prev->thread.sepc
+    csrr t0, sstatus
+    sd t0, 152(a0) # save sstatus to prev->thread.sstatus
+    csrr t0, sscratch
+    sd t0, 160(a0) # save sscratch to prev->thread.sscratch
 
     ld ra, 32(a1)       # load ra to next->thread.ra
     ld sp, 40(a1)       # load sp to next->thread.sp
@@ -139,4 +146,23 @@ __switch_to:
     ld s9, 120(a1)      # load s9 to next->thread.s[9]
     ld s10, 128(a1)     # load s10 to next->thread.s[10]
     ld s11, 136(a1)     # load s11 to next->thread.s[11]
+    ld t0, 144(a1)
+    csrw sepc, t0    # load sepc to next->thread.sepc
+    ld t0, 152(a1)
+    csrw sstatus, t0 # load sstatus to next->thread.sstatus
+    ld t0, 160(a1)
+    csrw sscratch, t0 # load sscratch to next->thread.sscratch
+
+    li t0, PA2VA_OFFSET
+    ld t1, 168(a1)
+    sub t0, t1, t0
+    srli t0, t0, 12    # get PPN
+
+    li t1, 8          # MODE = 8 (SV39)
+    slli t1, t1, 60
+    or t0, t0, t1
+
+    csrw satp, t0
+
+    sfence.vma zero, zero
     ret
