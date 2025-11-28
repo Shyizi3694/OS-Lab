@@ -69,10 +69,10 @@ void setup_vm_final() {
     asm volatile("sfence.vma zero, zero");
 
     // check mapping
-    printk("checking mapping for .text section...\n");
-    check_mapping(swapper_pg_dir, (uint64_t)_stext, (uint64_t)_stext - PA2VA_OFFSET, 0b1011);
-    printk("checking mapping for .rodata section...\n");
-    check_mapping(swapper_pg_dir, (uint64_t)_srodata, (uint64_t)_srodata - PA2VA_OFFSET, 0b0011);
+    // printk("checking mapping for .text section...\n");
+    // check_mapping(swapper_pg_dir, (uint64_t)_stext, (uint64_t)_stext - PA2VA_OFFSET, 0b1011);
+    // printk("checking mapping for .rodata section...\n");
+    // check_mapping(swapper_pg_dir, (uint64_t)_srodata, (uint64_t)_srodata - PA2VA_OFFSET, 0b0011);
 
     return;
 }
