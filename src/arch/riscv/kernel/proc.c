@@ -63,11 +63,17 @@ void task_init() {
         uint64_t uapp_size = (uint64_t)(_eramdisk - _sramdisk);
         uint64_t* task_i_uapp = (uint64_t *)alloc_pages(uapp_size / PGSIZE + 1);
         memcpy(task_i_uapp, _sramdisk, uapp_size);
-        create_mapping(task[i]->pgd, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, uapp_size, 0x1f);
+        create_mapping(task[i]->pgd, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, uapp_size, 0b11111);
+
+        printk("Task %d: map uapp va 0x%lx to pa 0x%lx, size 0x%lx\n", i, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, uapp_size);
+        check_mapping(task[i]->pgd, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, 0b11111);
 
         // map user stack
         uint64_t* task_i_ustack = (uint64_t *)alloc_page();
-        create_mapping(task[i]->pgd, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, PGSIZE, 0x1f);
+        create_mapping(task[i]->pgd, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, PGSIZE, 0b11111);
+
+        printk("Task %d: map ustack va 0x%lx to pa 0x%lx, size 0x%lx\n", i, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, PGSIZE);
+        check_mapping(task[i]->pgd, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, 0b11111);
     }
 
     printk("...task_init done!\n");
