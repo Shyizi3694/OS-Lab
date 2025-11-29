@@ -58,8 +58,9 @@ void trap_handler(uint64_t scause, uint64_t sepc, struct pt_regs *regs) {
 
             regs->x[10] = return_value; // a0
             regs->sepc += 4;
+        } else {
+            printk("Unhandled exception type: %d\n", exception_code);
+            while(1);
         }
-        printk("Unhandled exception type: %d\n", exception_code);
-        while(1);
     }
 }
