@@ -38,8 +38,8 @@ _start:
     ecall
 
     # set sstatus
-    li t0, (1<<1)
-    csrs sstatus, t0
+    # li t0, (1<<1)
+    # csrs sstatus, t0
 
 
 
