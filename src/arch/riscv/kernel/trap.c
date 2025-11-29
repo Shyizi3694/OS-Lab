@@ -5,6 +5,7 @@
 #include "printk.h"
 #include "clock.h"
 #include "proc.h"
+#include "syscall.h"
 
 struct pt_regs {
     uint64_t x[32]; // 0-255 bytes
@@ -14,7 +15,7 @@ struct pt_regs {
     uint64_t stval; // 280-287 bytes
 };
 
-void trap_handler(uint64_t scause, uint64_t sepc) {
+void trap_handler(uint64_t scause, uint64_t sepc, struct pt_regs *regs) {
     // 通过 `scause` 判断 trap 类型
     // 如果是 interrupt 判断是否是 timer interrupt
     // 如果是 timer interrupt 则打印输出相关信息，并通过 `clock_set_next_event()` 设置下一次时钟中断
@@ -39,6 +40,26 @@ void trap_handler(uint64_t scause, uint64_t sepc) {
     }
     else // exception
     {
+        if (exception_code == 8) { // ecall from U-mode
+            uint64_t syscall_num = regs->x[17]; // a7
+            uint64_t return_value;
+
+            if (syscall_num == SYSCALL_WRITE) {
+                unsigned int fd = regs->x[10]; // a0
+                const char* buf = (const char*)regs->x[11]; // a1
+                size_t count = regs->x[12]; // a2
+                return_value = sys_write(fd, buf, count);
+            } else if (syscall_num == SYSCALL_GETPID) {
+                return_value = sys_getpid();
+            } else {
+                printk("Unhandled syscall number: %d\n", syscall_num);
+                return_value = -1; // or some error code
+            }
+
+            regs->x[10] = return_value; // a0
+            regs->sepc += 4;
+        }
         printk("Unhandled exception type: %d\n", exception_code);
+        while(1);
     }
 }
