@@ -5,15 +5,60 @@
 #include "printk.h"
 #include "string.h"
 #include "vm.h"
+#include "elf.h"
 
 extern void __dummy();
 extern void __switch_to(struct task_struct *prev, struct task_struct *next);
 extern char _sramdisk[];
 extern char _eramdisk[];
 
-struct task_struct *idle;           // idle process
-struct task_struct *current;        // 指向当前运行线程的 task_struct
-struct task_struct *task[NR_TASKS]; // 线程数组，所有的线程都保存在此
+struct task_struct *idle;
+struct task_struct *current;
+struct task_struct *task[NR_TASKS];
+
+static void load_program(struct task_struct *task) {
+    Elf64_Ehdr *ehdr = (Elf64_Ehdr *)_sramdisk;
+
+    if (ehdr->e_ident[0] != 0x7f || ehdr->e_ident[1] != 'E' ||
+        ehdr->e_ident[2] != 'L' || ehdr->e_ident[3] != 'F') {
+        printk("Error: Not a valid ELF file!\n");
+        return;
+        }
+
+    Elf64_Phdr *phdrs = (Elf64_Phdr *)(_sramdisk + ehdr->e_phoff);
+
+    for (int i = 0; i < ehdr->e_phnum; ++i) {
+        Elf64_Phdr *phdr = phdrs + i;
+
+        if (phdr->p_type == PT_LOAD) {
+
+            uint64_t pages_needed = (phdr->p_memsz + PGSIZE - 1) / PGSIZE;
+
+            void *segment_base = alloc_pages(pages_needed);
+
+            uint64_t alloc_size = pages_needed * PGSIZE;
+            memset(segment_base, 0, alloc_size);
+
+            uint64_t page_offset = phdr->p_vaddr & (PGSIZE - 1);
+            void *dst = (void *)((uint64_t)segment_base + page_offset);
+
+            memcpy(dst, (void *)(_sramdisk + phdr->p_offset), phdr->p_filesz);
+
+            uint64_t perm = 0b10001;
+            if (phdr->p_flags & PF_R) perm |= (1 << 1); // R
+            if (phdr->p_flags & PF_W) perm |= (1 << 2); // W
+            if (phdr->p_flags & PF_X) perm |= (1 << 3); // X
+
+            create_mapping(task->pgd,
+                           phdr->p_vaddr,
+                           (uint64_t)segment_base - PA2VA_OFFSET,
+                           phdr->p_memsz,
+                           perm);
+        }
+    }
+
+    task->thread.sepc = ehdr->e_entry;
+}
 
 void task_init() {
     srand(2024);
@@ -60,10 +105,7 @@ void task_init() {
         memcpy(task[i]->pgd, swapper_pg_dir, PGSIZE);
 
         // map ramdisk
-        uint64_t uapp_size = (uint64_t)(_eramdisk - _sramdisk);
-        uint64_t* task_i_uapp = (uint64_t *)alloc_pages(uapp_size / PGSIZE + 1);
-        memcpy(task_i_uapp, _sramdisk, uapp_size);
-        create_mapping(task[i]->pgd, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, uapp_size, 0b11111);
+        load_program(task[i]);
 
         // printk("Task %d: map uapp va 0x%lx to pa 0x%lx, size 0x%lx\n", i, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, uapp_size);
         // check_mapping(task[i]->pgd, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, 0b11111);
