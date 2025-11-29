@@ -1,6 +1,7 @@
 #include "printk.h"
 #include "proc.h"
 #include "defs.h"
+#include "stdint.h"
 
 extern struct task_struct *current;
 
