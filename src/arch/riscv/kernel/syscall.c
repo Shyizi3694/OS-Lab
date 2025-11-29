@@ -2,6 +2,8 @@
 #include "proc.h"
 #include "defs.h"
 
+extern struct task_struct *current;
+
 long sys_write(unsigned int fd, const char* buf, size_t count) {
     if (fd ==1) {
         for (int i = 0; i < count; ++i) {
