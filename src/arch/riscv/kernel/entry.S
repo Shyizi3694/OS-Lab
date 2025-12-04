@@ -123,6 +123,7 @@ _trap_from_user:
     csrr t0, sscratch
     sd t0, 2*8(sp)
     addi t0, sp, 36*8
+    csrw sscratch, x0
 
     csrr a0, scause
     csrr a1, sepc
