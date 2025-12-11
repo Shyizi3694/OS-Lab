@@ -3,6 +3,12 @@
 
 #include "stdint.h"
 
+#define VM_ANON 0x1
+#define VM_READ 0x2
+#define VM_WRITE 0x4
+#define VM_EXEC 0x8
+
+
 struct run {
     struct run *next;
 };
