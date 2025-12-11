@@ -60,11 +60,12 @@ void trap_handler(uint64_t scause, uint64_t sepc, struct pt_regs *regs) {
             regs->sepc += 4;
         } else if (exception_code == 12 || exception_code == 13 || exception_code == 15) {
             // 缺页异常，这里可以打印详细信息方便调试
-            printk("Page Fault! scause: %ld, sepc: 0x%lx, stval: 0x%lx\n",
-                   exception_code, sepc, regs->stval);
+
+            Err(YELLOW "Page Fault! scause: %ld, sepc: 0x%lx, stval: 0x%lx" CLEAR,
+            exception_code, sepc, regs->stval);
             while(1);
         } else {
-            printk("Unhandled exception: %ld\n", exception_code);
+            Err(RED "Unhandled Exception: %ld\n" CLEAR, exception_code);
             while(1);
         }
     }
