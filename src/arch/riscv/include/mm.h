@@ -47,17 +47,6 @@ struct mm_struct {
     struct vm_area_struct *mmap;
 };
 
-struct task_struct {
-    uint64_t state;
-    uint64_t counter;
-    uint64_t priority;
-    uint64_t pid;
-
-    struct thread_struct thread;
-    uint64_t *pgd;
-    struct mm_struct mm;
-};
-
 
 
 #endif
