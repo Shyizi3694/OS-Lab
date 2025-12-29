@@ -102,15 +102,12 @@ void do_page_fault(struct pt_regs *regs) {
     }
 
     // 2. 权限检查
-    // Exception 12: Instruction Page Fault
     if (scause == 12 && !(vma->vm_flags & VM_EXEC)) {
         Err("PID %d: Permission Denied (Exec) at 0x%lx", current->pid, stval);
     }
-    // Exception 13: Load Page Fault
     if (scause == 13 && !(vma->vm_flags & VM_READ)) {
         Err("PID %d: Permission Denied (Read) at 0x%lx", current->pid, stval);
     }
-    // Exception 15: Store Page Fault
     if (scause == 15 && !(vma->vm_flags & VM_WRITE)) {
         Err("PID %d: Permission Denied (Write) at 0x%lx", current->pid, stval);
     }
@@ -121,66 +118,49 @@ void do_page_fault(struct pt_regs *regs) {
         Err("PID %d: OOM when handling page fault", current->pid);
     }
 
-    // 计算对齐后的虚拟地址起始位置
+    // 虚拟地址页首 (例如 0x10000)
     uint64_t va_start = PGROUNDDOWN(stval);
 
-    // 4. 数据填充
-    if (vma->vm_flags & VM_ANON) {
-        // [匿名页] 直接清零 (例如用户栈)
-        memset(new_page, 0, PGSIZE);
-    } else {
-        // [文件页] 从 ELF 镜像拷贝数据 (例如代码段/数据段)
+    // 先全页清零 (处理匿名页、bss 段或文件头部的 padding)
+    memset(new_page, 0, PGSIZE);
 
-        // 计算 va_start 相对于 VMA 起始位置的偏移
-        uint64_t vma_offset = va_start - vma->vm_start;
-        // 计算在 ELF 文件中的偏移
-        uint64_t file_offset = vma->vm_pgoff + vma_offset;
+    // 4. 数据填充 (修正版逻辑)
+    if (!(vma->vm_flags & VM_ANON)) {
+        // [关键修正] 计算拷贝区间，处理 va_start < vma->vm_start 的情况
 
-        // 计算需要拷贝的字节数
-        // 注意处理 BSS 段的情况 (filesz < memsz) 以及最后一页不足 PGSIZE 的情况
-        uint64_t copy_len = 0;
+        // 确定本页内需要拷贝的数据在虚拟地址空间中的范围 [copy_start, copy_end)
+        // copy_start = max(va_start, vma->vm_start)
+        uint64_t copy_start = (va_start < vma->vm_start) ? vma->vm_start : va_start;
 
-        if (vma_offset < vma->vm_filesz) {
-            copy_len = vma->vm_filesz - vma_offset;
-            if (copy_len > PGSIZE) {
-                copy_len = PGSIZE;
-            }
+        // copy_end = min(va_start + PGSIZE, vma->vm_start + vma->vm_filesz)
+        uint64_t vma_filesz_end = vma->vm_start + vma->vm_filesz;
+        uint64_t va_end = va_start + PGSIZE;
+        uint64_t copy_end = (va_end < vma_filesz_end) ? va_end : vma_filesz_end;
+
+        if (copy_end > copy_start) {
+            uint64_t copy_len = copy_end - copy_start;
+
+            // 计算页内偏移：数据要写到 new_page 的哪个位置？
+            uint64_t page_offset = copy_start - va_start;
+
+            // 计算文件偏移：数据从 sramdisk 的哪个位置读？
+            // file_offset = vm_pgoff + (copy_start - vm_start)
+            uint64_t file_offset = vma->vm_pgoff + (copy_start - vma->vm_start);
+
             // 执行拷贝
-            memcpy(new_page, (void *)(_sramdisk + file_offset), copy_len);
-        }
-
-        // 如果拷贝的数据少于一页 (BSS 或段末尾)，剩余部分清零
-        if (copy_len < PGSIZE) {
-            memset((void *)((uint64_t)new_page + copy_len), 0, PGSIZE - copy_len);
+            memcpy((void *)((uint64_t)new_page + page_offset),
+                   (void *)(_sramdisk + file_offset),
+                   copy_len);
         }
     }
 
     // 5. 建立映射
-    // create_mapping 需要物理地址 (PA)
     uint64_t pa = (uint64_t)new_page - PA2VA_OFFSET;
     uint64_t perm = get_pte_perm(vma->vm_flags);
 
-    Log(YELLOW "[Debug] VMA info: vm_start=0x%lx, vm_pgoff=0x%lx, vm_filesz=0x%lx" CLEAR,
-            vma->vm_start, vma->vm_pgoff, vma->vm_filesz);
-
-    uint64_t vma_offset_debug = va_start - vma->vm_start;
-    uint64_t file_offset_debug = vma->vm_pgoff + vma_offset_debug;
-    Log(YELLOW "[Debug] Copy info: vma_offset=0x%lx, file_offset=0x%lx" CLEAR,
-        vma_offset_debug, file_offset_debug);
-
-    uint64_t *src_ptr = (uint64_t *)(_sramdisk + file_offset_debug);
-    Log(YELLOW "[Debug] Source (_sramdisk+off) First 8 bytes: 0x%016lx" CLEAR, *src_ptr);
-
-    uint64_t *dst_ptr = (uint64_t *)new_page;
-    Log(YELLOW "[Debug] Dest (new_page) First 8 bytes:        0x%016lx" CLEAR, *dst_ptr);
-
-    uint64_t offset_in_page = stval % PGSIZE;
-    uint32_t *inst_check = (uint32_t *)((uint64_t)new_page + offset_in_page);
-    Log(RED "[Debug] Instruction at fault addr (0x%lx): 0x%08x" CLEAR, stval, *inst_check);
-
-    // Log("PID %d: Map VA 0x%lx -> PA 0x%lx (perm=%lx)", current->pid, va_start, pa, perm);
     create_mapping(current->pgd, va_start, pa, PGSIZE, perm);
 
-    asm volatile("sfence.vma zero, zero");
-    asm volatile(".word 0x0000100f");
+    // 6. 缓存刷新 (Lab 5 必需)
+    asm volatile("sfence.vma");
+    asm volatile(".word 0x0000100f"); // fence.i
 }
