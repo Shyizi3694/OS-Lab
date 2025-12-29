@@ -306,8 +306,9 @@ uint64_t do_fork(struct pt_regs *regs) {
                 parent_vma->vm_pgoff, parent_vma->vm_filesz,
                 parent_vma->vm_flags);
 
-        uint64_t start = parent_vma->vm_start;
+        uint64_t start = PGROUNDDOWN(parent_vma->vm_start);
         uint64_t end = parent_vma->vm_end;
+
         for (uint64_t va = start; va < end; va += PGSIZE) {
             uint64_t pa = get_pa(current->pgd, va);
             if (pa != 0) {
@@ -319,6 +320,7 @@ uint64_t do_fork(struct pt_regs *regs) {
         }
         parent_vma = parent_vma->vm_next;
     }
-
+    asm volatile("sfence.vma");
+    asm volatile(".word 0x0000100f"); // fence.i
     return child->pid; // 返回新分配的 PID
 }
