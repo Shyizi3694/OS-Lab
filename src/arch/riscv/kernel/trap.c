@@ -77,10 +77,10 @@ void trap_handler(uint64_t scause, uint64_t sepc, struct pt_regs *regs) {
 }
 
 
-
 void do_page_fault(struct pt_regs *regs) {
     uint64_t stval = regs->stval;
     uint64_t scause = regs->scause;
+    uint64_t va_start = PGROUNDDOWN(stval);
 
     // 1. 查找 VMA
     struct vm_area_struct *vma = find_vma(&(current->mm), stval);
@@ -88,66 +88,88 @@ void do_page_fault(struct pt_regs *regs) {
         Err("PID %d: Segmentation Fault at 0x%lx (No VMA found)", current->pid, stval);
     }
 
-    // 2. 权限检查
+    // 2. 权限检查与 COW 判断
     if (scause == 12 && !(vma->vm_flags & VM_EXEC)) {
         Err("PID %d: Permission Denied (Exec) at 0x%lx", current->pid, stval);
     }
     if (scause == 13 && !(vma->vm_flags & VM_READ)) {
         Err("PID %d: Permission Denied (Read) at 0x%lx", current->pid, stval);
     }
-    if (scause == 15 && !(vma->vm_flags & VM_WRITE)) {
-        Err("PID %d: Permission Denied (Write) at 0x%lx", current->pid, stval);
+
+    // Exception 15: Store Page Fault (COW 逻辑)
+    if (scause == 15) {
+        if (!(vma->vm_flags & VM_WRITE)) {
+            Err("PID %d: Permission Denied (Write) at 0x%lx", current->pid, stval);
+        }
+
+        uint64_t pa = get_pa(current->pgd, va_start);
+        if (pa != 0) {
+            // === COW Copy ===
+            void *old_page_va = (void *)(pa + PA2VA_OFFSET);
+
+            uint64_t ref_cnt = get_page_refcnt(old_page_va);
+
+            if (ref_cnt == 1) {
+                // Reuse: 只有我自己在用，直接恢复写权限
+                uint64_t perm = get_pte_perm(vma->vm_flags);
+                create_mapping(current->pgd, va_start, pa, PGSIZE, perm);
+
+                printk("\033[34m[COW] PID %d: Reuse Page at VA 0x%lx (PA 0x%lx)\033[0m\n", current->pid, va_start, pa);
+            } else {
+                // Split: 多人共享，需要拷贝
+                void *new_page = alloc_page();
+                memcpy(new_page, old_page_va, PGSIZE);
+
+                uint64_t perm = get_pte_perm(vma->vm_flags);
+                uint64_t new_pa = (uint64_t)new_page - PA2VA_OFFSET;
+                create_mapping(current->pgd, va_start, new_pa, PGSIZE, perm);
+
+                put_page(old_page_va);
+
+                // 现在 ref_cnt 变量是存在的，打印不会报错
+                printk("\033[35m[COW] PID %d: Copy Page at VA 0x%lx (PA 0x%lx -> 0x%lx, Ref: %d->%d)\033[0m\n",
+                                    current->pid, va_start, pa, new_pa, ref_cnt, ref_cnt-1);
+            }
+
+            asm volatile("sfence.vma");
+            asm volatile(".word 0x0000100f");
+            return;
+        }
     }
 
-    // 3. 分配物理页
+    // 3. 普通缺页处理 (Demand Paging)
+    // 只有当页表中没有映射 (pa == 0) 时才会走到这里
     void *new_page = alloc_page();
     if (!new_page) {
         Err("PID %d: OOM when handling page fault", current->pid);
     }
 
-    // 虚拟地址页首 (例如 0x10000)
-    uint64_t va_start = PGROUNDDOWN(stval);
-
-    // 先全页清零 (处理匿名页、bss 段或文件头部的 padding)
+    // 先全页清零，防止 padding 区域有垃圾数据
     memset(new_page, 0, PGSIZE);
 
-    // 4. 数据填充 (修正版逻辑)
     if (!(vma->vm_flags & VM_ANON)) {
-        // [关键修正] 计算拷贝区间，处理 va_start < vma->vm_start 的情况
+        // [修复] 正确计算拷贝区间，处理 va_start < vma->vm_start 的情况
 
-        // 确定本页内需要拷贝的数据在虚拟地址空间中的范围 [copy_start, copy_end)
-        // copy_start = max(va_start, vma->vm_start)
         uint64_t copy_start = (va_start < vma->vm_start) ? vma->vm_start : va_start;
-
-        // copy_end = min(va_start + PGSIZE, vma->vm_start + vma->vm_filesz)
         uint64_t vma_filesz_end = vma->vm_start + vma->vm_filesz;
         uint64_t va_end = va_start + PGSIZE;
         uint64_t copy_end = (va_end < vma_filesz_end) ? va_end : vma_filesz_end;
 
         if (copy_end > copy_start) {
             uint64_t copy_len = copy_end - copy_start;
-
-            // 计算页内偏移：数据要写到 new_page 的哪个位置？
             uint64_t page_offset = copy_start - va_start;
-
-            // 计算文件偏移：数据从 sramdisk 的哪个位置读？
-            // file_offset = vm_pgoff + (copy_start - vm_start)
             uint64_t file_offset = vma->vm_pgoff + (copy_start - vma->vm_start);
 
-            // 执行拷贝
             memcpy((void *)((uint64_t)new_page + page_offset),
                    (void *)(_sramdisk + file_offset),
                    copy_len);
         }
     }
 
-    // 5. 建立映射
     uint64_t pa = (uint64_t)new_page - PA2VA_OFFSET;
     uint64_t perm = get_pte_perm(vma->vm_flags);
-
     create_mapping(current->pgd, va_start, pa, PGSIZE, perm);
 
-    // 6. 缓存刷新 (Lab 5 必需)
     asm volatile("sfence.vma");
-    asm volatile(".word 0x0000100f"); // fence.i
+    asm volatile(".word 0x0000100f");
 }
