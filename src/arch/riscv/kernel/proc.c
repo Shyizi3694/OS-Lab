@@ -11,6 +11,7 @@ extern void __dummy();
 extern void __switch_to(struct task_struct *prev, struct task_struct *next);
 extern char _sramdisk[];
 extern char _eramdisk[];
+extern void __ret_from_fork();
 
 struct task_struct *idle;
 struct task_struct *current;
@@ -257,85 +258,67 @@ void schedule() {
 
 }
 
-#include "vm.h" // 确保引用了 get_pa (如果写在 vm.c) 和 get_pte_perm
-
-// 在 proc.c 中实现
 uint64_t do_fork(struct pt_regs *regs) {
-    // 1. 分配新的 task_struct
     struct task_struct *child = (struct task_struct *)kalloc();
     if (!child) return -1;
 
-    // 2. 复制父进程的 task_struct (包括内核栈)
-    // 注意：当前 task_struct 就在内核栈的底部，而 regs 在顶部
-    // 这一步 memcpy 把整个页都拷过去了，包括了栈上的临时数据和寄存器上下文
+    // 1. 深拷贝 task_struct (包含内核栈)
     memcpy(child, current, PGSIZE);
 
-    // 3. 修正子进程信息
-    child->pid = ++nr_tasks; // 需要您在 proc.c 维护一个全局 nr_tasks 或者遍历找空位
-    // 简单起见，假设 task[] 数组足够大，这里只是演示逻辑
-    // 实际上您的 task_init 用的是 task[i]，建议这里找一个空闲的 task[i]
-
-    // 寻找空闲 task 插槽
+    // 2. 寻找空闲 PID
+    // [修复] 删除 child->pid = ++nr_tasks; 这行，因为 nr_tasks 未定义且下方逻辑重复
     int new_pid = -1;
     for (int i = 1; i < NR_TASKS; i++) {
-        if (task[i] == NULL) { // 或者根据 state 判断
+        if (task[i] == NULL) { // 找到空位
             task[i] = child;
             new_pid = i;
             break;
         }
     }
     if (new_pid == -1) {
-        // 没位置了
-        // free(child); // Lab 里可能没 free
+        // 分配失败，实际上这里应该 free(child)
         return -1;
     }
     child->pid = new_pid;
-    child->thread.ra = (uint64_t)__ret_from_fork;
 
-    // 4. 计算子进程的内核栈指针 (sp)
-    // 父进程的 regs 地址: regs
-    // 父进程的 task_struct 地址: current
-    // 偏移量: (uint64_t)regs - (uint64_t)current
-    // 子进程的 regs 地址: (uint64_t)child + offset
+    // 3. 设置子进程上下文
+    child->thread.ra = (uint64_t)__ret_from_fork; // 现在已声明，不会报错
+
+    // 计算子进程内核栈顶的 pt_regs 地址
+    // 原理：父进程 regs 也是存在它的内核栈顶的，偏移量一致
     uint64_t offset = (uint64_t)regs - (uint64_t)current;
     struct pt_regs *child_regs = (struct pt_regs *)((uint64_t)child + offset);
 
-    child->thread.sp = (uint64_t)child_regs; // switch_to 恢复 sp 后，sp 就指向这里
+    child->thread.sp = (uint64_t)child_regs;
 
-    // 修正返回值
-    child_regs->x[10] = 0; // a0 = 0
-    child_regs->sepc += 4; // 跳过 ecall
+    // 4. 设置返回值
+    child_regs->x[10] = 0; // a0 = 0 (子进程返回 0)
+    child_regs->sepc += 4; // 跳过 ecall 指令
 
-    // 5. 内存深拷贝 (Deep Copy)
-    // (1) 创建新页表
+    // 5. 拷贝页表与内存
     child->pgd = (uint64_t *)alloc_page();
-    memcpy(child->pgd, swapper_pg_dir, PGSIZE); // 拷贝内核映射
+    memcpy(child->pgd, swapper_pg_dir, PGSIZE);
 
-    // (2) 复制 VMA 并拷贝物理页
-    child->mm.mmap = NULL; // 清空 VMA 链表头，重新建立
+    child->mm.mmap = NULL; // 清空旧链表头
 
     struct vm_area_struct *parent_vma = current->mm.mmap;
     while (parent_vma) {
-        // 复制 VMA 结构体
-        // 注意：do_mmap 会分配结构体并挂载，我们可以利用它
+        // 复制 VMA 结构
         do_mmap(&(child->mm), parent_vma->vm_start,
                 parent_vma->vm_end - parent_vma->vm_start,
                 parent_vma->vm_pgoff, parent_vma->vm_filesz,
                 parent_vma->vm_flags);
 
-        // 拷贝物理内存
+        // 深拷贝物理页
         uint64_t start = parent_vma->vm_start;
         uint64_t end = parent_vma->vm_end;
 
         for (uint64_t va = start; va < end; va += PGSIZE) {
-            // 查询父进程是否有物理页
-            uint64_t pa = get_pa(current->pgd, va);
+            uint64_t pa = get_pa(current->pgd, va); // 现在 vm.h 已声明，不会警告
             if (pa != 0) {
-                // 父进程有页 -> 子进程也分配一页
                 void *child_page = alloc_page();
-                // 拷贝数据
                 memcpy(child_page, (void *)(pa + PA2VA_OFFSET), PGSIZE);
-                // 建立映射
+
                 uint64_t perm = get_pte_perm(parent_vma->vm_flags);
                 create_mapping(child->pgd, va, (uint64_t)child_page - PA2VA_OFFSET, PGSIZE, perm);
             }
@@ -343,5 +326,5 @@ uint64_t do_fork(struct pt_regs *regs) {
         parent_vma = parent_vma->vm_next;
     }
 
-    return new_pid;
+    return new_pid; // 父进程返回子进程 PID
 }
