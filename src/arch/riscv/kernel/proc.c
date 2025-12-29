@@ -96,7 +96,7 @@ void task_init() {
 
         task[i]->thread.ra = (uint64_t)&__dummy;
         task[i]->thread.sp = (uint64_t)task[i] + PGSIZE;
-        task[i]->thread.sepc = USER_START;
+        // task[i]->thread.sepc = USER_START;
         task[i]->thread.sstatus = 1 << 18;
         task[i]->thread.sscratch = USER_END;
 
@@ -105,17 +105,63 @@ void task_init() {
         memcpy(task[i]->pgd, swapper_pg_dir, PGSIZE);
 
         // map ramdisk
-        load_program(task[i]);
+        // load_program(task[i]);
 
         // printk("Task %d: map uapp va 0x%lx to pa 0x%lx, size 0x%lx\n", i, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, uapp_size);
         // check_mapping(task[i]->pgd, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, 0b11111);
 
         // map user stack
-        uint64_t* task_i_ustack = (uint64_t *)alloc_page();
-        create_mapping(task[i]->pgd, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, PGSIZE, 0b11111);
+        // uint64_t* task_i_ustack = (uint64_t *)alloc_page();
+        // create_mapping(task[i]->pgd, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, PGSIZE, 0b11111);
 
         // printk("Task %d: map ustack va 0x%lx to pa 0x%lx, size 0x%lx\n", i, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, PGSIZE);
         // check_mapping(task[i]->pgd, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, 0b11111);
+
+        // [E] 解析 ELF 头并建立 VMA 映射 (Demand Paging)
+        // [修正 2] 继续使用 _sramdisk
+        Elf64_Ehdr *ehdr = (Elf64_Ehdr *)_sramdisk;
+
+        if (ehdr->e_ident[EI_MAG0] != ELFMAG0 ||
+            ehdr->e_ident[EI_MAG1] != ELFMAG1 ||
+            ehdr->e_ident[EI_MAG2] != ELFMAG2 ||
+            ehdr->e_ident[EI_MAG3] != ELFMAG3) {
+            Err("Not a valid ELF file!");
+            }
+
+        // 设置程序入口点 sepc
+        task[i]->thread.sepc = ehdr->e_entry;
+
+        // 遍历 Program Headers，建立代码段/数据段的 VMA
+        Elf64_Phdr *phdrs = (Elf64_Phdr *)(_sramdisk + ehdr->e_phoff);
+        for (int j = 0; j < ehdr->e_phnum; j++) {
+            if (phdrs[j].p_type == PT_LOAD) {
+                uint64_t vma_flags = 0;
+                // 转换权限标志 ELF -> VMA
+                if (phdrs[j].p_flags & PF_R) vma_flags |= VM_READ;
+                if (phdrs[j].p_flags & PF_W) vma_flags |= VM_WRITE;
+                if (phdrs[j].p_flags & PF_X) vma_flags |= VM_EXEC;
+
+                // 建立 VMA 记录
+                // 注意：这里我们仅记录信息，不分配物理内存！
+                // vm_pgoff = phdrs[j].p_offset，这是相对于 _sramdisk 的偏移量
+                do_mmap(&(task[i]->mm),
+                        phdrs[j].p_vaddr,
+                        phdrs[j].p_memsz,
+                        phdrs[j].p_offset,
+                        phdrs[j].p_filesz,
+                        vma_flags);
+            }
+        }
+
+        // [F] 建立用户栈的 VMA (匿名映射)
+        // 范围：[USER_END - PGSIZE, USER_END)
+        // 权限：R + W，且标记为 VM_ANON
+        do_mmap(&(task[i]->mm),
+                USER_END - PGSIZE,
+                PGSIZE,
+                0,
+                0,
+                VM_READ | VM_WRITE | VM_ANON);
     }
 
     printk("...task_init done!\n");
