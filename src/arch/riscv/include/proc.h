@@ -35,6 +35,14 @@ struct task_struct {
     struct mm_struct mm;
 };
 
+struct pt_regs {
+    uint64_t x[32]; // 0-255 bytes
+    uint64_t sepc;  // 256-263 bytes
+    uint64_t sstatus; // 264-271 bytes
+    uint64_t scause; // 272-279 bytes
+    uint64_t stval; // 280-287 bytes
+};
+
 /* 线程初始化，创建 NR_TASKS 个线程 */
 void task_init();
 

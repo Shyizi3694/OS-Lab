@@ -228,3 +228,45 @@ uint64_t do_mmap(struct mm_struct *mm, uint64_t addr, uint64_t len,
 
     return addr;
 }
+
+// 简单的页表查询函数，返回物理地址，如果无效返回 0
+uint64_t get_pa(uint64_t *pgtbl, uint64_t va) {
+    // 提取 VPN
+    uint64_t vpn2 = (va >> 30) & 0x1ff;
+    uint64_t vpn1 = (va >> 21) & 0x1ff;
+    uint64_t vpn0 = (va >> 12) & 0x1ff;
+
+    // 第一级
+    uint64_t pte2 = pgtbl[vpn2];
+    if (!(pte2 & 0x1)) return 0; // Invalid
+    uint64_t *pgtbl1 = (uint64_t *)((pte2 >> 10) << 12);
+    // 注意：Lab 这里的页表存的是 PA 还是 PTE？
+    // 通常 PTE 存的是 (PPN << 10) | Flags
+    // 我们需要把 PPN 转成 PA ( + PA2VA_OFFSET 如果是在内核直接访问)
+
+    // 修正：内核访问页表项指向的下一级页表，需要用 PA2VA
+    pgtbl1 = (uint64_t *)((uint64_t)pgtbl1 + PA2VA_OFFSET);
+
+    // 第二级
+    uint64_t pte1 = pgtbl1[vpn1];
+    if (!(pte1 & 0x1)) return 0;
+    uint64_t *pgtbl0 = (uint64_t *)((pte1 >> 10) << 12);
+    pgtbl0 = (uint64_t *)((uint64_t)pgtbl0 + PA2VA_OFFSET);
+
+    // 第三级
+    uint64_t pte0 = pgtbl0[vpn0];
+    if (!(pte0 & 0x1)) return 0;
+
+    // 返回物理地址 PPN << 12
+    return (pte0 >> 10) << 12;
+}
+
+uint64_t get_pte_perm(uint64_t vm_flags) {
+    uint64_t perm = 0x1; // PTE_V
+    perm |= (1 << 4);    // PTE_U (用户态必须置位)
+
+    if (vm_flags & VM_READ)  perm |= (1 << 1); // R
+    if (vm_flags & VM_WRITE) perm |= (1 << 2); // W
+    if (vm_flags & VM_EXEC)  perm |= (1 << 3); // X
+    return perm;
+}

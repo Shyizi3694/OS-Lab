@@ -256,3 +256,92 @@ void schedule() {
 	}
 
 }
+
+#include "vm.h" // 确保引用了 get_pa (如果写在 vm.c) 和 get_pte_perm
+
+// 在 proc.c 中实现
+uint64_t do_fork(struct pt_regs *regs) {
+    // 1. 分配新的 task_struct
+    struct task_struct *child = (struct task_struct *)kalloc();
+    if (!child) return -1;
+
+    // 2. 复制父进程的 task_struct (包括内核栈)
+    // 注意：当前 task_struct 就在内核栈的底部，而 regs 在顶部
+    // 这一步 memcpy 把整个页都拷过去了，包括了栈上的临时数据和寄存器上下文
+    memcpy(child, current, PGSIZE);
+
+    // 3. 修正子进程信息
+    child->pid = ++nr_tasks; // 需要您在 proc.c 维护一个全局 nr_tasks 或者遍历找空位
+    // 简单起见，假设 task[] 数组足够大，这里只是演示逻辑
+    // 实际上您的 task_init 用的是 task[i]，建议这里找一个空闲的 task[i]
+
+    // 寻找空闲 task 插槽
+    int new_pid = -1;
+    for (int i = 1; i < NR_TASKS; i++) {
+        if (task[i] == NULL) { // 或者根据 state 判断
+            task[i] = child;
+            new_pid = i;
+            break;
+        }
+    }
+    if (new_pid == -1) {
+        // 没位置了
+        // free(child); // Lab 里可能没 free
+        return -1;
+    }
+    child->pid = new_pid;
+    child->thread.ra = (uint64_t)__ret_from_fork;
+
+    // 4. 计算子进程的内核栈指针 (sp)
+    // 父进程的 regs 地址: regs
+    // 父进程的 task_struct 地址: current
+    // 偏移量: (uint64_t)regs - (uint64_t)current
+    // 子进程的 regs 地址: (uint64_t)child + offset
+    uint64_t offset = (uint64_t)regs - (uint64_t)current;
+    struct pt_regs *child_regs = (struct pt_regs *)((uint64_t)child + offset);
+
+    child->thread.sp = (uint64_t)child_regs; // switch_to 恢复 sp 后，sp 就指向这里
+
+    // 修正返回值
+    child_regs->x[10] = 0; // a0 = 0
+    child_regs->sepc += 4; // 跳过 ecall
+
+    // 5. 内存深拷贝 (Deep Copy)
+    // (1) 创建新页表
+    child->pgd = (uint64_t *)alloc_page();
+    memcpy(child->pgd, swapper_pg_dir, PGSIZE); // 拷贝内核映射
+
+    // (2) 复制 VMA 并拷贝物理页
+    child->mm.mmap = NULL; // 清空 VMA 链表头，重新建立
+
+    struct vm_area_struct *parent_vma = current->mm.mmap;
+    while (parent_vma) {
+        // 复制 VMA 结构体
+        // 注意：do_mmap 会分配结构体并挂载，我们可以利用它
+        do_mmap(&(child->mm), parent_vma->vm_start,
+                parent_vma->vm_end - parent_vma->vm_start,
+                parent_vma->vm_pgoff, parent_vma->vm_filesz,
+                parent_vma->vm_flags);
+
+        // 拷贝物理内存
+        uint64_t start = parent_vma->vm_start;
+        uint64_t end = parent_vma->vm_end;
+
+        for (uint64_t va = start; va < end; va += PGSIZE) {
+            // 查询父进程是否有物理页
+            uint64_t pa = get_pa(current->pgd, va);
+            if (pa != 0) {
+                // 父进程有页 -> 子进程也分配一页
+                void *child_page = alloc_page();
+                // 拷贝数据
+                memcpy(child_page, (void *)(pa + PA2VA_OFFSET), PGSIZE);
+                // 建立映射
+                uint64_t perm = get_pte_perm(parent_vma->vm_flags);
+                create_mapping(child->pgd, va, (uint64_t)child_page - PA2VA_OFFSET, PGSIZE, perm);
+            }
+        }
+        parent_vma = parent_vma->vm_next;
+    }
+
+    return new_pid;
+}

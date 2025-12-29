@@ -84,15 +84,7 @@ void trap_handler(uint64_t scause, uint64_t sepc, struct pt_regs *regs) {
     }
 }
 
-uint64_t get_pte_perm(uint64_t vm_flags) {
-    uint64_t perm = 0x1; // PTE_V
-    perm |= (1 << 4);    // PTE_U (用户态必须置位)
 
-    if (vm_flags & VM_READ)  perm |= (1 << 1); // R
-    if (vm_flags & VM_WRITE) perm |= (1 << 2); // W
-    if (vm_flags & VM_EXEC)  perm |= (1 << 3); // X
-    return perm;
-}
 
 void do_page_fault(struct pt_regs *regs) {
     uint64_t stval = regs->stval;

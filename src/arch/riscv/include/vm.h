@@ -15,5 +15,8 @@ struct vm_area_struct *find_vma(struct mm_struct *mm, uint64_t addr);
 uint64_t do_mmap(struct mm_struct *mm, uint64_t addr, uint64_t len,
                  uint64_t vm_pgoff, uint64_t vm_filesz, uint64_t flags);
 
+uint64_t get_pa(uint64_t *pgtbl, uint64_t va);
+uint64_t get_pte_perm(uint64_t vm_flags);
+
 #endif // _VM_H
 
