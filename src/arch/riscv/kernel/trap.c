@@ -13,6 +13,7 @@
 
 extern struct task_struct *current;
 extern char _sramdisk[]; // [Lab 5] ELF 镜像在内存中的起始位置
+extern uint64_t do_fork(struct pt_regs *regs);
 
 struct pt_regs {
     uint64_t x[32]; // 0-255 bytes
@@ -58,6 +59,8 @@ void trap_handler(uint64_t scause, uint64_t sepc, struct pt_regs *regs) {
                 return_value = sys_write(fd, buf, count);
             } else if (syscall_num == SYSCALL_GETPID) {
                 return_value = sys_getpid();
+            } else if (syscall_num == SYS_CLONE) {  // [Lab 5] 新增
+                return_value = do_fork(regs);
             } else {
                 printk("Unhandled syscall number: %d\n", syscall_num);
                 return_value = -1; // or some error code
