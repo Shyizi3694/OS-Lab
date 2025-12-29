@@ -15,14 +15,6 @@ extern struct task_struct *current;
 extern char _sramdisk[]; // [Lab 5] ELF 镜像在内存中的起始位置
 extern uint64_t do_fork(struct pt_regs *regs);
 
-struct pt_regs {
-    uint64_t x[32]; // 0-255 bytes
-    uint64_t sepc; // 256-263 bytes
-    uint64_t sstatus; // 264-271 bytes
-    uint64_t scause; // 272-279 bytes
-    uint64_t stval; // 280-287 bytes
-};
-
 void trap_handler(uint64_t scause, uint64_t sepc, struct pt_regs *regs) {
     // 通过 `scause` 判断 trap 类型
     // 如果是 interrupt 判断是否是 timer interrupt
