@@ -273,54 +273,64 @@ uint64_t do_fork(struct pt_regs *regs) {
     memcpy(child, current, PGSIZE);
 
     // 2. 分配 PID
-    // [修改] 使用 nr_tasks 也就是栈顶指针来分配
-    if (nr_tasks >= NR_TASKS) {
-        // 超过最大进程数，返回错误 (实际应该 free(child))
-        return -1;
-    }
-
+    if (nr_tasks >= NR_TASKS) return -1;
     child->pid = nr_tasks;
-    task[nr_tasks] = child; // 放入 task 数组
-    nr_tasks++;             // 栈顶上移
+    task[nr_tasks] = child;
+    nr_tasks++;
 
     // 3. 设置子进程上下文
     child->thread.ra = (uint64_t)__ret_from_fork;
-
     uint64_t offset = (uint64_t)regs - (uint64_t)current;
     struct pt_regs *child_regs = (struct pt_regs *)((uint64_t)child + offset);
     child->thread.sp = (uint64_t)child_regs;
 
     // 4. 设置返回值
-    child_regs->x[10] = 0; // a0 = 0
+    child_regs->x[10] = 0;
     child_regs->sepc += 4;
 
-    // 5. 拷贝页表与 VMA (保持原样)
+    // 5. 拷贝页表 (内核部分)
     child->pgd = (uint64_t *)alloc_page();
     memcpy(child->pgd, swapper_pg_dir, PGSIZE);
 
+    // 6. 处理 VMA 和 COW 映射
     child->mm.mmap = NULL;
     struct vm_area_struct *parent_vma = current->mm.mmap;
     while (parent_vma) {
+        // 复制 VMA 结构
         do_mmap(&(child->mm), parent_vma->vm_start,
                 parent_vma->vm_end - parent_vma->vm_start,
                 parent_vma->vm_pgoff, parent_vma->vm_filesz,
                 parent_vma->vm_flags);
 
+        // COW 核心逻辑
         uint64_t start = PGROUNDDOWN(parent_vma->vm_start);
         uint64_t end = parent_vma->vm_end;
 
         for (uint64_t va = start; va < end; va += PGSIZE) {
             uint64_t pa = get_pa(current->pgd, va);
             if (pa != 0) {
-                void *child_page = alloc_page();
-                memcpy(child_page, (void *)(pa + PA2VA_OFFSET), PGSIZE);
+                // [COW] 1. 增加物理页引用计数
+                // get_pa 返回的是物理地址，需要转为内核虚拟地址给 get_page 用
+                void *page_va = (void *)(pa + PA2VA_OFFSET);
+                get_page(page_va);
+
+                // [COW] 2. 计算只读权限 (移除 Write 位)
                 uint64_t perm = get_pte_perm(parent_vma->vm_flags);
-                create_mapping(child->pgd, va, (uint64_t)child_page - PA2VA_OFFSET, PGSIZE, perm);
+                perm &= ~(1 << 2); // 清除 PTE_W (假设 PTE_W 是第2位)
+
+                // [COW] 3. 映射给子进程 (只读)
+                create_mapping(child->pgd, va, pa, PGSIZE, perm);
+
+                // [COW] 4. 修改父进程映射 (只读) - 这一步至关重要，否则父进程写不会触发异常
+                create_mapping(current->pgd, va, pa, PGSIZE, perm);
             }
         }
         parent_vma = parent_vma->vm_next;
     }
+
+    // [COW] 刷新 TLB，确保父进程的只读映射立即生效
     asm volatile("sfence.vma");
     asm volatile(".word 0x0000100f"); // fence.i
-    return child->pid; // 返回新分配的 PID
+
+    return child->pid;
 }
