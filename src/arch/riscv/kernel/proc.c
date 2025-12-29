@@ -16,6 +16,7 @@ extern void __ret_from_fork();
 struct task_struct *idle;
 struct task_struct *current;
 struct task_struct *task[NR_TASKS];
+int nr_tasks = 0;
 
 static void load_program(struct task_struct *task) {
     Elf64_Ehdr *ehdr = (Elf64_Ehdr *)_sramdisk;
@@ -79,6 +80,8 @@ void task_init() {
     task[0] = idle;
     current = idle;
 
+    nr_tasks = 1;
+
     // 1. 参考 idle 的设置，为 task[1] ~ task[NR_TASKS - 1] 进行初始化
     // 2. 其中每个线程的 state 为 TASK_RUNNING, 此外，counter 和 priority 进行如下赋值：
     //     - counter  = 0;
@@ -88,82 +91,84 @@ void task_init() {
     //     - sp 设置为该线程申请的物理页的高地址
 
     /* YOUR CODE HERE */
-    for (int i = 1; i < NR_TASKS; ++i) {
-        task[i] = (struct task_struct *)kalloc();
-        task[i]->state = TASK_RUNNING;
-        task[i]->counter = 0;
-        task[i]->priority = (rand() % (PRIORITY_MAX - PRIORITY_MIN + 1)) + PRIORITY_MIN;
-        task[i]->pid = i;
+    // for (int i = 1; i < NR_TASKS; ++i) {
+    int i = 1;
+    task[i] = (struct task_struct *)kalloc();
+    task[i]->state = TASK_RUNNING;
+    task[i]->counter = 0;
+    task[i]->priority = (rand() % (PRIORITY_MAX - PRIORITY_MIN + 1)) + PRIORITY_MIN;
+    task[i]->pid = i;
 
-        task[i]->thread.ra = (uint64_t)&__dummy;
-        task[i]->thread.sp = (uint64_t)task[i] + PGSIZE;
-        // task[i]->thread.sepc = USER_START;
-        task[i]->thread.sstatus = 1 << 18;
-        task[i]->thread.sscratch = USER_END;
+    task[i]->thread.ra = (uint64_t)&__dummy;
+    task[i]->thread.sp = (uint64_t)task[i] + PGSIZE;
+    // task[i]->thread.sepc = USER_START;
+    task[i]->thread.sstatus = 1 << 18;
+    task[i]->thread.sscratch = USER_END;
 
-        // setup page table for each task
-        task[i]->pgd = (uint64_t *)alloc_page();
-        memcpy(task[i]->pgd, swapper_pg_dir, PGSIZE);
+    // setup page table for each task
+    task[i]->pgd = (uint64_t *)alloc_page();
+    memcpy(task[i]->pgd, swapper_pg_dir, PGSIZE);
 
-        // map ramdisk
-        // load_program(task[i]);
+    // map ramdisk
+    // load_program(task[i]);
 
-        // printk("Task %d: map uapp va 0x%lx to pa 0x%lx, size 0x%lx\n", i, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, uapp_size);
-        // check_mapping(task[i]->pgd, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, 0b11111);
+    // printk("Task %d: map uapp va 0x%lx to pa 0x%lx, size 0x%lx\n", i, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, uapp_size);
+    // check_mapping(task[i]->pgd, USER_START, (uint64_t)task_i_uapp - PA2VA_OFFSET, 0b11111);
 
-        // map user stack
-        // uint64_t* task_i_ustack = (uint64_t *)alloc_page();
-        // create_mapping(task[i]->pgd, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, PGSIZE, 0b11111);
+    // map user stack
+    // uint64_t* task_i_ustack = (uint64_t *)alloc_page();
+    // create_mapping(task[i]->pgd, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, PGSIZE, 0b11111);
 
-        // printk("Task %d: map ustack va 0x%lx to pa 0x%lx, size 0x%lx\n", i, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, PGSIZE);
-        // check_mapping(task[i]->pgd, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, 0b11111);
+    // printk("Task %d: map ustack va 0x%lx to pa 0x%lx, size 0x%lx\n", i, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, PGSIZE);
+    // check_mapping(task[i]->pgd, USER_END - PGSIZE, (uint64_t)task_i_ustack - PA2VA_OFFSET, 0b11111);
 
-        // [E] 解析 ELF 头并建立 VMA 映射 (Demand Paging)
-        // [修正 2] 继续使用 _sramdisk
-        Elf64_Ehdr *ehdr = (Elf64_Ehdr *)_sramdisk;
+    // [E] 解析 ELF 头并建立 VMA 映射 (Demand Paging)
+    // [修正 2] 继续使用 _sramdisk
+    Elf64_Ehdr *ehdr = (Elf64_Ehdr *)_sramdisk;
 
-        if (ehdr->e_ident[EI_MAG0] != ELFMAG0 ||
-            ehdr->e_ident[EI_MAG1] != ELFMAG1 ||
-            ehdr->e_ident[EI_MAG2] != ELFMAG2 ||
-            ehdr->e_ident[EI_MAG3] != ELFMAG3) {
-            Err("Not a valid ELF file!");
-            }
-
-        // 设置程序入口点 sepc
-        task[i]->thread.sepc = ehdr->e_entry;
-
-        // 遍历 Program Headers，建立代码段/数据段的 VMA
-        Elf64_Phdr *phdrs = (Elf64_Phdr *)(_sramdisk + ehdr->e_phoff);
-        for (int j = 0; j < ehdr->e_phnum; j++) {
-            if (phdrs[j].p_type == PT_LOAD) {
-                uint64_t vma_flags = 0;
-                // 转换权限标志 ELF -> VMA
-                if (phdrs[j].p_flags & PF_R) vma_flags |= VM_READ;
-                if (phdrs[j].p_flags & PF_W) vma_flags |= VM_WRITE;
-                if (phdrs[j].p_flags & PF_X) vma_flags |= VM_EXEC;
-
-                // 建立 VMA 记录
-                // 注意：这里我们仅记录信息，不分配物理内存！
-                // vm_pgoff = phdrs[j].p_offset，这是相对于 _sramdisk 的偏移量
-                do_mmap(&(task[i]->mm),
-                        phdrs[j].p_vaddr,
-                        phdrs[j].p_memsz,
-                        phdrs[j].p_offset,
-                        phdrs[j].p_filesz,
-                        vma_flags);
-            }
+    if (ehdr->e_ident[EI_MAG0] != ELFMAG0 ||
+        ehdr->e_ident[EI_MAG1] != ELFMAG1 ||
+        ehdr->e_ident[EI_MAG2] != ELFMAG2 ||
+        ehdr->e_ident[EI_MAG3] != ELFMAG3) {
+        Err("Not a valid ELF file!");
         }
 
-        // [F] 建立用户栈的 VMA (匿名映射)
-        // 范围：[USER_END - PGSIZE, USER_END)
-        // 权限：R + W，且标记为 VM_ANON
-        do_mmap(&(task[i]->mm),
-                USER_END - PGSIZE,
-                PGSIZE,
-                0,
-                0,
-                VM_READ | VM_WRITE | VM_ANON);
+    // 设置程序入口点 sepc
+    task[i]->thread.sepc = ehdr->e_entry;
+
+    // 遍历 Program Headers，建立代码段/数据段的 VMA
+    Elf64_Phdr *phdrs = (Elf64_Phdr *)(_sramdisk + ehdr->e_phoff);
+    for (int j = 0; j < ehdr->e_phnum; j++) {
+        if (phdrs[j].p_type == PT_LOAD) {
+            uint64_t vma_flags = 0;
+            // 转换权限标志 ELF -> VMA
+            if (phdrs[j].p_flags & PF_R) vma_flags |= VM_READ;
+            if (phdrs[j].p_flags & PF_W) vma_flags |= VM_WRITE;
+            if (phdrs[j].p_flags & PF_X) vma_flags |= VM_EXEC;
+
+            // 建立 VMA 记录
+            // 注意：这里我们仅记录信息，不分配物理内存！
+            // vm_pgoff = phdrs[j].p_offset，这是相对于 _sramdisk 的偏移量
+            do_mmap(&(task[i]->mm),
+                    phdrs[j].p_vaddr,
+                    phdrs[j].p_memsz,
+                    phdrs[j].p_offset,
+                    phdrs[j].p_filesz,
+                    vma_flags);
+        }
     }
+
+    // [F] 建立用户栈的 VMA (匿名映射)
+    // 范围：[USER_END - PGSIZE, USER_END)
+    // 权限：R + W，且标记为 VM_ANON
+    do_mmap(&(task[i]->mm),
+            USER_END - PGSIZE,
+            PGSIZE,
+            0,
+            0,
+            VM_READ | VM_WRITE | VM_ANON);
+    nr_tasks++;
+// }
 
     printk("...task_init done!\n");
 }
@@ -234,91 +239,80 @@ void do_timer() {
 
 
 void schedule() {
-    // YOUR CODE HERE
     int max_counter = -1;
-	int next_task_index = 0;
-    for (int i = 1; i < NR_TASKS; ++i) {
+    int next_task_index = 0;
+
+    // [修改] 遍历上限改为 nr_tasks
+    for (int i = 1; i < nr_tasks; ++i) {
         int counter_value = task[i]->counter;
         if (counter_value > max_counter) {
             max_counter = counter_value;
-			next_task_index = i;
+            next_task_index = i;
         }
     }
+
     if (max_counter == 0) {
-		printk("\n");
-        for (int i = 1; i < NR_TASKS; ++i) {
+        printk("\n");
+        // [修改] 遍历上限改为 nr_tasks
+        for (int i = 1; i < nr_tasks; ++i) {
             task[i]->counter = task[i]->priority;
             printk("SET [PID = %d PRIORITY = %d COUNTER = %d]\n", task[i]->pid, task[i]->priority, task[i]->counter);
         }
-		schedule();
+        schedule();
     } else {
         printk("\nswitch to [PID = %d PRIORITY = %d COUNTER = %d]\n", task[next_task_index]->pid, task[next_task_index]->priority, task[next_task_index]->counter);
-		switch_to(task[next_task_index]);
-	}
-
+        switch_to(task[next_task_index]);
+    }
 }
 
 uint64_t do_fork(struct pt_regs *regs) {
     struct task_struct *child = (struct task_struct *)kalloc();
     if (!child) return -1;
 
-    // 1. 深拷贝 task_struct (包含内核栈)
+    // 1. 深拷贝 task_struct
     memcpy(child, current, PGSIZE);
 
-    // 2. 寻找空闲 PID
-    // [修复] 删除 child->pid = ++nr_tasks; 这行，因为 nr_tasks 未定义且下方逻辑重复
-    int new_pid = -1;
-    for (int i = 1; i < NR_TASKS; i++) {
-        if (task[i] == NULL) { // 找到空位
-            task[i] = child;
-            new_pid = i;
-            break;
-        }
-    }
-    if (new_pid == -1) {
-        // 分配失败，实际上这里应该 free(child)
+    // 2. 分配 PID
+    // [修改] 使用 nr_tasks 也就是栈顶指针来分配
+    if (nr_tasks >= NR_TASKS) {
+        // 超过最大进程数，返回错误 (实际应该 free(child))
         return -1;
     }
-    child->pid = new_pid;
+
+    child->pid = nr_tasks;
+    task[nr_tasks] = child; // 放入 task 数组
+    nr_tasks++;             // 栈顶上移
 
     // 3. 设置子进程上下文
-    child->thread.ra = (uint64_t)__ret_from_fork; // 现在已声明，不会报错
+    child->thread.ra = (uint64_t)__ret_from_fork;
 
-    // 计算子进程内核栈顶的 pt_regs 地址
-    // 原理：父进程 regs 也是存在它的内核栈顶的，偏移量一致
     uint64_t offset = (uint64_t)regs - (uint64_t)current;
     struct pt_regs *child_regs = (struct pt_regs *)((uint64_t)child + offset);
-
     child->thread.sp = (uint64_t)child_regs;
 
     // 4. 设置返回值
-    child_regs->x[10] = 0; // a0 = 0 (子进程返回 0)
-    child_regs->sepc += 4; // 跳过 ecall 指令
+    child_regs->x[10] = 0; // a0 = 0
+    child_regs->sepc += 4;
 
-    // 5. 拷贝页表与内存
+    // 5. 拷贝页表与 VMA (保持原样)
     child->pgd = (uint64_t *)alloc_page();
     memcpy(child->pgd, swapper_pg_dir, PGSIZE);
 
-    child->mm.mmap = NULL; // 清空旧链表头
-
+    child->mm.mmap = NULL;
     struct vm_area_struct *parent_vma = current->mm.mmap;
     while (parent_vma) {
-        // 复制 VMA 结构
         do_mmap(&(child->mm), parent_vma->vm_start,
                 parent_vma->vm_end - parent_vma->vm_start,
                 parent_vma->vm_pgoff, parent_vma->vm_filesz,
                 parent_vma->vm_flags);
 
-        // 深拷贝物理页
         uint64_t start = parent_vma->vm_start;
         uint64_t end = parent_vma->vm_end;
-
         for (uint64_t va = start; va < end; va += PGSIZE) {
-            uint64_t pa = get_pa(current->pgd, va); // 现在 vm.h 已声明，不会警告
+            uint64_t pa = get_pa(current->pgd, va);
             if (pa != 0) {
                 void *child_page = alloc_page();
                 memcpy(child_page, (void *)(pa + PA2VA_OFFSET), PGSIZE);
-
                 uint64_t perm = get_pte_perm(parent_vma->vm_flags);
                 create_mapping(child->pgd, va, (uint64_t)child_page - PA2VA_OFFSET, PGSIZE, perm);
             }
@@ -326,5 +320,5 @@ uint64_t do_fork(struct pt_regs *regs) {
         parent_vma = parent_vma->vm_next;
     }
 
-    return new_pid; // 父进程返回子进程 PID
+    return child->pid; // 返回新分配的 PID
 }
