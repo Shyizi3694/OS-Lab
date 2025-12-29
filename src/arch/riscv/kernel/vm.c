@@ -172,3 +172,59 @@ void check_mapping(uint64_t *pgtbl, uint64_t va, uint64_t pa, uint64_t perm) {
         printk("  [FAIL] Permission mismatch: expected 0x%lx, got 0x%lx\n", perm, pte_perm);
     }
 }
+
+/* ================================================================= */
+/* Lab 5: VMA Management                                             */
+/* ================================================================= */
+
+/* 查找包含特定地址的 VMA */
+struct vm_area_struct *find_vma(struct mm_struct *mm, uint64_t addr) {
+    if (!mm) return NULL;
+
+    struct vm_area_struct *vma = mm->mmap;
+    while (vma) {
+        // 检查地址是否落在当前 VMA 区间内 [vm_start, vm_end)
+        if (addr >= vma->vm_start && addr < vma->vm_end) {
+            return vma;
+        }
+        vma = vma->vm_next;
+    }
+    return NULL;
+}
+
+/* 创建新的 VMA 并加入链表 */
+uint64_t do_mmap(struct mm_struct *mm, uint64_t addr, uint64_t len,
+                 uint64_t vm_pgoff, uint64_t vm_filesz, uint64_t flags) {
+
+    // 1. 分配一个新的 vm_area_struct 结构体
+    // 由于只有 kalloc (按页分配)，我们这里分配一整页来存一个结构体
+    struct vm_area_struct *vma = (struct vm_area_struct *)kalloc();
+    if (!vma) return 0; // 分配失败
+
+    memset(vma, 0, PGSIZE); // 清空内存是个好习惯
+
+    // 2. 填充 VMA 信息
+    vma->vm_mm = mm;
+    vma->vm_start = addr;
+    vma->vm_end = addr + len;
+    vma->vm_pgoff = vm_pgoff;
+    vma->vm_filesz = vm_filesz;
+    vma->vm_flags = flags;
+    vma->vm_prev = NULL;
+    vma->vm_next = NULL;
+
+    // 3. 将 VMA 插入链表 (使用头插法)
+    if (mm->mmap == NULL) {
+        mm->mmap = vma;
+    } else {
+        vma->vm_next = mm->mmap;
+        mm->mmap->vm_prev = vma;
+        mm->mmap = vma;
+    }
+
+    // 可选：打印日志方便调试
+    // Log("do_mmap: [%lx, %lx), flags=%lx, pgoff=%lx, filesz=%lx",
+    //     vma->vm_start, vma->vm_end, vma->vm_flags, vma->vm_pgoff, vma->vm_filesz);
+
+    return addr;
+}
