@@ -129,7 +129,8 @@ _trap_from_user:
     csrr a1, sepc
     mv a2, sp          # a2 = pointer to pt_regs
     call trap_handler
-
+    .globl ret_from_exception
+ret_from_exception:    # used by returning from forked process
     ld t0, 2*8(sp)
     csrw sscratch, t0
     REGS_LOAD
@@ -200,3 +201,11 @@ __switch_to:
 
     sfence.vma zero, zero
     ret
+
+
+    .globl __ret_from_fork
+__ret_from_fork:
+    # 子进程被调度时，__switch_to 会恢复 callee-saved 寄存器 (包括 sp)
+    # 此时 sp 指向子进程的内核栈 (pt_regs 所在位置)
+    # 我们直接跳转到上面的恢复逻辑，假装从 trap 返回
+    j ret_from_exception
