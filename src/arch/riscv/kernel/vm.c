@@ -65,7 +65,7 @@ void setup_vm_final() {
 	asm volatile( "csrw satp, %0" : : "r" ((8L << 60) | (pgtbl_pa >> 12)) );
 
     // YOUR CODE HERE
-    create_mapping(swapper_pg_dir, io_to_virt(VIRTIO_START), VIRTIO_START, VIRTIO_SIZE * VIRTIO_COUNT, 0x0111);
+    create_mapping(swapper_pg_dir, io_to_virt(VIRTIO_START), VIRTIO_START, VIRTIO_SIZE * VIRTIO_COUNT, 0b0111);
     // flush TLB
     asm volatile("sfence.vma zero, zero");
 
