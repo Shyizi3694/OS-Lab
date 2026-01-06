@@ -7,6 +7,7 @@
 #define SYSCALL_WRITE 64
 #define SYSCALL_GETPID 172
 #define SYS_CLONE 220
+#define SYS_READ 63
 
 long sys_write(unsigned int fd, const char* buf, size_t count);
 
