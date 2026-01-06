@@ -24,11 +24,30 @@ uint32_t next_cluster(uint64_t cluster) {
 }
 
 void fat32_init(uint64_t lba, uint64_t size) {
+    // 1. 读取 BPB
+    memset(&fat32_header, 0, sizeof(fat32_header));
     virtio_blk_read_sector(lba, (void*)&fat32_header);
-    fat32_volume.first_fat_sec = 0/* to calculate */;
-    fat32_volume.sec_per_cluster = 0/* to calculate */;
-    fat32_volume.first_data_sec = 0/* to calculate */;
-    fat32_volume.fat_sz = 0/* to calculate */;
+
+    // 2. 校验 (可选)
+    if (memcmp(fat32_header.oem_name, "mkfs.fat", 8) != 0) {
+        printk("FAT32: Warning - OEM name mismatch\n");
+    }
+
+    // 3. 计算关键参数
+    // [A] 第一个 FAT 表所在的扇区号 = 分区起始扇区(lba) + 保留扇区数
+    fat32_volume.first_fat_sec = lba + fat32_header.rsvd_sec_cnt;
+
+    // [B] 每个簇包含的扇区数
+    fat32_volume.sec_per_cluster = fat32_header.sec_per_clus;
+
+    // [C] FAT 表的大小 (FAT32 使用 fat_sz32)
+    fat32_volume.fat_sz = fat32_header.fat_sz32;
+
+    // [D] 第一个数据簇(簇2)所在的扇区号
+    // 计算公式：FAT表起始 + (FAT表数量 * 每个表的大小)
+    fat32_volume.first_data_sec = fat32_volume.first_fat_sec + (fat32_header.num_fats * fat32_volume.fat_sz);
+
+    printk("...fat32 partition #1 init done!\n");
 }
 
 int is_fat32(uint64_t lba) {
