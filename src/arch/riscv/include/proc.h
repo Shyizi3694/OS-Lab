@@ -3,6 +3,7 @@
 
 #include "stdint.h"
 #include "mm.h"
+#include "fs.h"
 
 #if TEST_SCHED
 #define NR_TASKS (1 + 4)    // 测试时线程数量
@@ -33,6 +34,7 @@ struct task_struct {
     struct thread_struct thread;
     uint64_t *pgd;  // 用户态页表
     struct mm_struct mm;
+    struct files_struct *files;
 };
 
 struct pt_regs {

@@ -6,6 +6,7 @@
 #include "string.h"
 #include "vm.h"
 #include "elf.h"
+#include "fs.h"
 
 extern void __dummy();
 extern void __switch_to(struct task_struct *prev, struct task_struct *next);
@@ -104,6 +105,11 @@ void task_init() {
     // task[i]->thread.sepc = USER_START;
     task[i]->thread.sstatus = 1 << 18;
     task[i]->thread.sscratch = USER_END;
+
+    task[i]->files = file_init();
+    if (task[i]->files == NULL) {
+        printk("panic: file_init failed for task 1\n");
+    }
 
     // setup page table for each task
     task[i]->pgd = (uint64_t *)alloc_page();
