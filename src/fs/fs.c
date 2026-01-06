@@ -6,8 +6,36 @@
 #include "fat32.h"
 
 struct files_struct *file_init() {
-    // todo: alloc pages for files_struct, and initialize stdin, stdout, stderr
-    struct files_struct *ret = NULL;
+    // 1. 分配一个物理页作为 files_struct
+    struct files_struct *ret = (struct files_struct *)alloc_page();
+
+    // 2. 清空内存
+    memset(ret, 0, sizeof(struct files_struct));
+
+    // 3. 初始化 stdin (fd = 0)
+    ret->fd_array[0].opened = 1;
+    ret->fd_array[0].perms = FILE_READABLE;
+    ret->fd_array[0].cfo = 0;
+    ret->fd_array[0].read = stdin_read;  // 绑定读函数
+    ret->fd_array[0].write = NULL;
+    ret->fd_array[0].lseek = NULL;
+
+    // 4. 初始化 stdout (fd = 1)
+    ret->fd_array[1].opened = 1;
+    ret->fd_array[1].perms = FILE_WRITABLE;
+    ret->fd_array[1].cfo = 0;
+    ret->fd_array[1].read = NULL;
+    ret->fd_array[1].write = stdout_write; // 绑定写函数
+    ret->fd_array[1].lseek = NULL;
+
+    // 5. 初始化 stderr (fd = 2)
+    ret->fd_array[2].opened = 1;
+    ret->fd_array[2].perms = FILE_WRITABLE;
+    ret->fd_array[2].cfo = 0;
+    ret->fd_array[2].read = NULL;
+    ret->fd_array[2].write = stderr_write; // 绑定写函数
+    ret->fd_array[2].lseek = NULL;
+
     return ret;
 }
 
