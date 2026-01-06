@@ -16,7 +16,12 @@ char uart_getchar() {
 }
 
 int64_t stdin_read(struct file *file, void *buf, uint64_t len) {
-    // todo: use uart_getchar() to get `len` chars
+    char *res = (char *)buf;
+    // 循环读取 len 个字符
+    for (int i = 0; i < len; i++) {
+        res[i] = uart_getchar();
+    }
+    return len;
 }
 
 int64_t stdout_write(struct file *file, const void *buf, uint64_t len) {
@@ -25,9 +30,15 @@ int64_t stdout_write(struct file *file, const void *buf, uint64_t len) {
         to_print[i] = ((const char *)buf)[i];
     }
     to_print[len] = 0;
-    return printk(buf);
+    return printk("%s", to_print);
 }
 
 int64_t stderr_write(struct file *file, const void *buf, uint64_t len) {
-    // todo
+    char to_print[len + 1];
+    for (int i = 0; i < len; i++) {
+        to_print[i] = ((const char *)buf)[i];
+    }
+    to_print[len] = 0;
+    // stderr 也可以用 printk 输出，或许可以加个颜色区别
+    return printk("%s", to_print);
 }
