@@ -58,6 +58,19 @@ void trap_handler(uint64_t scause, uint64_t sepc, struct pt_regs *regs) {
                 const char* buf = (const char*)regs->x[11]; // a1
                 size_t count = regs->x[12]; // a2
                 return_value = sys_read(fd, buf, count);
+            } else if (syscall_num == SYS_OPENAT) { // SYS_OPENAT
+                int dirfd = regs->x[10];
+                const char *path = (const char *)regs->x[11];
+                int flags = regs->x[12];
+                return_value = sys_openat(dirfd, path, flags);
+            } else if (syscall_num == SYS_CLOSE) { // SYS_CLOSE
+                int fd = regs->x[10];
+                return_value = sys_close(fd);
+            } else if (syscall_num == SYS_LSEEK) { // SYS_LSEEK
+                int fd = regs->x[10];
+                int64_t offset = regs->x[11];
+                int whence = regs->x[12];
+                return_value = sys_lseek(fd, offset, whence);
             } else {
                 printk("Unhandled syscall number: %d\n", syscall_num);
                 return_value = -1; // or some error code
