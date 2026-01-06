@@ -4,6 +4,7 @@
 #include "mm.h"
 #include "printk.h"
 #include "vm.h"
+#include "virtio.h"
 
 /* early_pgtbl: 用于 setup_vm 进行 1GiB 的映射 */
 uint64_t early_pgtbl[512] __attribute__((__aligned__(0x1000)));
@@ -64,7 +65,7 @@ void setup_vm_final() {
 	asm volatile( "csrw satp, %0" : : "r" ((8L << 60) | (pgtbl_pa >> 12)) );
 
     // YOUR CODE HERE
-
+    create_mapping(swapper_pg_dir, io_to_virt(VIRTIO_START), VIRTIO_START, VIRTIO_SIZE * VIRTIO_COUNT, 0x0111);
     // flush TLB
     asm volatile("sfence.vma zero, zero");
 
