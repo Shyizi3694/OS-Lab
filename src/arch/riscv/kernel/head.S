@@ -2,6 +2,8 @@
 .extern start_kernel
     .extern mm_init
     .extern task_init
+    .extern virtio_dev_init
+    .extern mbr_init
     .section .text.init # added following lab1 instruction
     .globl _start
 _start:
@@ -18,6 +20,9 @@ _start:
     call mm_init
     call setup_vm_final
     call task_init
+
+    call virtio_dev_init
+    call mbr_init
 
     # set stvec
 
